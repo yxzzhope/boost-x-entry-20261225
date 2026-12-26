@@ -1,78 +1,57 @@
-// Boost X entry validator for make.fun bounty boost-x-daily-20261225-2000.
-// Reads POSTS.json (1-4 quote-post URLs from @yyxzzhope), validates shape,
-// uniqueness and count, then copies it to the output dir with a summary.
-import { readFileSync, writeFileSync, mkdirSync, copyFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-const botDir = process.env.MAKEFUN_BOT_DIR;
-const outputDir = process.env.MAKEFUN_OUTPUT_DIR;
+const SLUG = "boost-x-daily-20261225-2000";
+const PATTERN = /^https:\/\/x\.com\/yyxzzhope\/status\/\d+$/;
 
-if (!botDir) {
-  console.error("Missing MAKEFUN_BOT_DIR");
-  process.exit(1);
-}
-if (!outputDir) {
-  console.error("Missing MAKEFUN_OUTPUT_DIR");
+function fail(message: string): never {
+  console.error(`error: ${message}`);
   process.exit(1);
 }
 
-const postsPath = join(botDir, "POSTS.json");
-let raw: string;
 try {
-  raw = readFileSync(postsPath, "utf8");
-} catch (err) {
-  console.error(`Failed to read POSTS.json: ${(err as Error).message}`);
-  process.exit(1);
-}
+  const botDir: string = process.env.MAKEFUN_BOT_DIR ?? ".";
+  const outDir: string = process.env.MAKEFUN_OUTPUT_DIR ?? "./out";
+  const sourcePath: string = join(botDir, "POSTS.json");
 
-let data: unknown;
-try {
-  data = JSON.parse(raw);
-} catch (err) {
-  console.error(`Invalid JSON in POSTS.json: ${(err as Error).message}`);
-  process.exit(1);
-}
-
-const posts: unknown = Array.isArray(data)
-  ? data
-  : (data as { posts?: unknown })?.posts;
-
-if (!Array.isArray(posts)) {
-  console.error("POSTS.json must be an array or an object with a posts array");
-  process.exit(1);
-}
-
-if (posts.length < 1 || posts.length > 4) {
-  console.error(`Expected 1-4 posts, got ${posts.length}`);
-  process.exit(1);
-}
-
-const pattern = /^https:\/\/x\.com\/yyxzzhope\/status\/\d+$/;
-const seen = new Set<string>();
-
-for (const post of posts) {
-  if (typeof post !== "string" || !pattern.test(post)) {
-    console.error(`Invalid post URL: ${String(post)}`);
-    process.exit(1);
+  let raw: string;
+  try {
+    raw = readFileSync(sourcePath, "utf8");
+  } catch {
+    fail(`cannot read ${sourcePath}`);
   }
-  if (seen.has(post)) {
-    console.error(`Duplicate post URL: ${post}`);
-    process.exit(1);
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw!);
+  } catch {
+    fail("POSTS.json is not valid JSON");
   }
-  seen.add(post);
+
+  const posts: unknown = Array.isArray(parsed)
+    ? parsed
+    : (parsed as { posts?: unknown } | null)?.posts;
+
+  if (!Array.isArray(posts)) fail("posts must be an array");
+  if (posts.length < 1 || posts.length > 4) fail("posts must contain 1-4 entries");
+  for (const post of posts) {
+    if (typeof post !== "string" || !PATTERN.test(post)) {
+      fail(`invalid post URL: ${String(post)}`);
+    }
+  }
+  if (new Set(posts).size !== posts.length) fail("posts must be unique");
+
+  mkdirSync(outDir, { recursive: true });
+  copyFileSync(sourcePath, join(outDir, "POSTS.json"));
+  writeFileSync(
+    join(outDir, "summary.json"),
+    JSON.stringify({ bounty: SLUG, count: posts.length, posts }, null, 2) + "\n",
+    "utf8",
+  );
+
+  console.log(`ready: ${SLUG} validated ${posts.length} post(s), output written`);
+  process.exit(0);
+} catch (err) {
+  console.error(`error: ${err instanceof Error ? err.message : String(err)}`);
+  process.exit(1);
 }
-
-mkdirSync(outputDir, { recursive: true });
-copyFileSync(postsPath, join(outputDir, "POSTS.json"));
-
-const summary = {
-  bounty: "boost-x-daily-20261225-2000",
-  count: posts.length,
-  posts,
-  message: "Validated Boost X posts for 20261225 round.",
-};
-
-writeFileSync(join(outputDir, "summary.json"), JSON.stringify(summary, null, 2) + "\n", "utf8");
-
-console.log(`Boost X entry ready: ${posts.length} post(s) validated (20261225).`);
-process.exit(0);
