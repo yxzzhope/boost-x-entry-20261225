@@ -69,7 +69,7 @@ const summary = {
   bounty: "boost-x-daily-20261225-2000",
   count: posts.length,
   posts,
-  message: "Validated posts successfully.",
+  message: "Validated Boost X posts for 20261225 round.",
 };
 
 writeFileSync(join(outputDir, "summary.json"), JSON.stringify(summary, null, 2) + "\n", "utf8");
